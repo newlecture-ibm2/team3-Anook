@@ -278,6 +278,17 @@
   padding-bottom: 2px;
 }
 
+/* The reassignment reason is a sentence someone typed, not a name, so it has to
+   wrap. Sharing .assigneeText's nowrap meant a long reason set the card's
+   min-content width, which pushed out its flex column and collapsed the other
+   two. */
+.transferReasonText {
+  composes: assigneeText;
+  white-space: normal;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .textStatus {
   font: var(--text-caption-medium);
   font-weight: 600;

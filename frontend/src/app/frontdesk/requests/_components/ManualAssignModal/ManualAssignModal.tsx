@@ -24,6 +24,7 @@ interface RequestDetail {
   status: string;
   assigneeName?: string;
   description?: string;
+  rawText?: string;
   entities?: any;
 }
 
@@ -33,6 +34,11 @@ interface ManualAssignModalProps {
   detail: RequestDetail;
   departments: Department[];
   onSave: (editDeptId: string, editPriority: string, editSummary?: string, editDescription?: string) => Promise<void>;
+  /* Callers that only save from this form, rather than moving the request,
+     override the wording. A button labelled Reassign that leaves the request
+     where it is describes something the form does not do. */
+  titleLabel?: string;
+  submitLabel?: string;
   saving: boolean;
 }
 
@@ -178,12 +184,16 @@ function computeTaskItemList(entities?: any): string[] {
   return lines;
 }
 
-export default function ManualAssignModal({ isOpen, onClose, detail, departments, onSave, saving }: ManualAssignModalProps) {
+export default function ManualAssignModal({ isOpen, onClose, detail, departments, onSave, saving, titleLabel, submitLabel }: ManualAssignModalProps) {
   const { language } = useTranslation();
   const [editDeptId, setEditDeptId] = useState(detail.departmentId);
   const [editSummary, setEditSummary] = useState('');
   const [editDescription, setEditDescription] = useState('');
   const [reassignReason, setReassignReason] = useState('');
+  /* The department that wrote the reason already on the request. A front desk
+     agent reading a handoff needs to know whose observation it is before they
+     decide whether to keep it, so the field is labelled with its source. */
+  const [reasonSourceDept, setReasonSourceDept] = useState('');
 
   useEffect(() => {
     if (isOpen) {
@@ -195,7 +205,32 @@ export default function ManualAssignModal({ isOpen, onClose, detail, departments
         initialTitle = detail.summary || '';
       }
       setEditSummary(initialTitle);
-      setReassignReason('');
+
+      /* Reopening the form has to show what is already on the request, not an
+         empty pair of fields. Two reasons: the person editing a transfer needs to
+         see the reason someone already gave, and submitting rewrites rawText
+         wholesale, so a blank Description would erase the handoff record. Split
+         the stored text back into the request itself and the last reason given. */
+      const source = detail.rawText || detail.description || '';
+      const segments = source.split('|||TRANSFER_REASON|||');
+      const baseText = segments[0].trim();
+      let existingReason = '';
+      let sourceDept = '';
+      let taggedBody = '';
+      for (const segment of segments.slice(1)) {
+        const text = segment.trim();
+        if (!text) continue;
+        const tagged = text.match(/^\[([A-Z0-9_]+)\]\s*([\s\S]*)$/);
+        if (tagged) {
+          sourceDept = tagged[1];
+          taggedBody = tagged[2].trim();
+        } else {
+          existingReason = text;
+        }
+      }
+      if (!existingReason) existingReason = taggedBody;
+      setReassignReason(existingReason);
+      setReasonSourceDept(existingReason ? sourceDept : '');
 
       // 상세 설명 기본값 설정: entities에서 item list를 최우선으로 추출하여 세팅
       let initialDesc = '';
@@ -206,7 +241,7 @@ export default function ManualAssignModal({ isOpen, onClose, detail, departments
         }
       }
       if (!initialDesc) {
-        initialDesc = detail.description || '';
+        initialDesc = baseText;
       }
       setEditDescription(initialDesc);
     }
@@ -217,11 +252,12 @@ export default function ManualAssignModal({ isOpen, onClose, detail, departments
     const parts = [];
     if (editDescription.trim()) parts.push(editDescription.trim());
     if (reassignReason.trim()) {
-      const reasonLabel = language === 'ko' ? '재배정 사유' : 'Reassignment reason';
+      const base = language === 'ko' ? '재배정 사유' : 'Reassignment reason';
+      const reasonLabel = reasonSourceDept ? `${reasonSourceDept} ${base}` : base;
       parts.push(`[${reasonLabel}] ${reassignReason.trim()}`);
     }
     return parts.join('\n\n');
-  }, [editDescription, reassignReason, language]);
+  }, [editDescription, reassignReason, reasonSourceDept, language]);
 
   if (!isOpen) return null;
 
@@ -233,22 +269,26 @@ export default function ManualAssignModal({ isOpen, onClose, detail, departments
       finalParts.push(editDescription.trim());
     }
     if (reassignReason.trim()) {
-      finalParts.push(`|||TRANSFER_REASON|||\n${reassignReason.trim()}`);
+      finalParts.push(reasonSourceDept
+        ? `|||TRANSFER_REASON|||[${reasonSourceDept}]\n${reassignReason.trim()}`
+        : `|||TRANSFER_REASON|||\n${reassignReason.trim()}`);
     }
     const finalDescription = finalParts.join('\n');
     onSave(editDeptId, 'NORMAL', editSummary, finalDescription);
   };
 
   const isReassign = detail.departmentId && detail.departmentId !== 'FRONT';
-  const modalTitleText = isReassign
-    ? (language === 'ko' ? '업무 재배정' : 'Reassign Task')
-    : (language === 'ko' ? '수동 배정' : 'Assign Task');
+  const modalTitleText = titleLabel
+    ?? (isReassign
+      ? (language === 'ko' ? '업무 재배정' : 'Reassign Task')
+      : (language === 'ko' ? '수동 배정' : 'Assign Task'));
 
   const buttonText = saving
     ? (language === 'ko' ? '저장 중...' : 'Saving...')
-    : isReassign
-      ? (language === 'ko' ? '재배정하기' : 'Reassign')
-      : (language === 'ko' ? '배정하기' : 'Assign');
+    : (submitLabel
+      ?? (isReassign
+        ? (language === 'ko' ? '재배정하기' : 'Reassign')
+        : (language === 'ko' ? '배정하기' : 'Assign')));
 
   return (
     <ModalOverlay isOpen={isOpen} onClose={onClose}>
@@ -306,7 +346,10 @@ export default function ManualAssignModal({ isOpen, onClose, detail, departments
 
             <div className={styles.editField}>
               <InputField
-                label={language === 'ko' ? '재배정 사유' : 'Reassignment Reason'}
+                label={(() => {
+                  const base = language === 'ko' ? '재배정 사유' : 'Reassignment Reason';
+                  return reasonSourceDept ? `${reasonSourceDept} ${base}` : base;
+                })()}
                 value={reassignReason}
                 onChange={(e) => setReassignReason(e.target.value)}
                 placeholder={language === 'ko' ? '재배정 또는 이관 사유를 입력하세요 (선택)' : 'Enter reason for reassignment (optional)'}

@@ -22,6 +22,10 @@
   display: flex;
   flex-direction: column;
   min-height: auto;
+  /* A flex item's automatic minimum size is its content's min-content width, so
+     without this one wide card overrides flex-basis and takes the row from the
+     other two columns. */
+  min-width: 0;
 }
 
 .columnContent {

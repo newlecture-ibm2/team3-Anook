@@ -652,8 +652,35 @@ export default function TaskDetailModal({ isOpen, onClose, task, onAccept, onCom
     });
   })();
 
-  const rawTextParts = task.rawText ? task.rawText.split('\n|||TRANSFER_REASON|||') : [];
-  const transferReasonText = rawTextParts.length > 1 ? rawTextParts.slice(1).join('\n').trim() : null;
+  /* A transfer writes two things into rawText: the task's own description,
+     tagged with the department it came from, and the reason the sender typed.
+     Only the second is a transfer reason; the first is a copy of the request,
+     which the Guest request section above already shows. Each handoff becomes
+     one line, so a task passed on twice reads as two lines rather than one run
+     of repeated sentences. */
+  const transfers = (() => {
+    if (!task.rawText) return [];
+    const parts = task.rawText.split('|||TRANSFER_REASON|||').slice(1);
+    const out: { dept: string; reason: string; fallback: string }[] = [];
+    for (const part of parts) {
+      const text = part.trim();
+      if (!text) continue;
+      const tagged = text.match(/^(\[[A-Z0-9_]+\])\s*([\s\S]*)$/);
+      if (tagged) {
+        out.push({ dept: tagged[1], reason: '', fallback: tagged[2].trim() });
+      } else if (out.length > 0) {
+        out[out.length - 1].reason = text;
+      } else {
+        out.push({ dept: '', reason: text, fallback: '' });
+      }
+    }
+    return out
+      .map((entry) => {
+        const body = entry.reason || entry.fallback;
+        return body ? `${entry.dept} ${body}`.trim() : '';
+      })
+      .filter(Boolean);
+  })();
 
   return (
     <>
@@ -810,12 +837,12 @@ export default function TaskDetailModal({ isOpen, onClose, task, onAccept, onCom
             )}
 
             {/* 업무 전달 사유 */}
-            {transferReasonText && (
+            {transfers.length > 0 && (
               <div className={styles.reasoningItem}>
                 <span className={styles.secondaryLabel}>{language === 'en' ? 'Transfer Reason' : '업무 전달 사유'}</span>
-                <div className={styles.transferReasonBox}>
-                  {transferReasonText}
-                </div>
+                {transfers.map((line, index) => (
+                  <p key={index} className={styles.reasoningText}>{line}</p>
+                ))}
               </div>
             )}
           </div>

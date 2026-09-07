@@ -160,14 +160,11 @@
   object-fit: contain;
 }
 
-.transferReasonBox {
-  padding: var(--space-12) var(--space-16);
-  background-color: var(--color-gray-50);
-  border-radius: var(--radius-md);
-  border-left: 3px solid var(--color-primary);
-  font: var(--text-body-medium);
-  color: var(--color-gray-800);
-  line-height: 1.5;
+/* One line per handoff, set in the same type as the rest of the modal rather
+   than inside a tinted, rule-marked box: the label above already says what this
+   section is. */
+.reasoningItem > .reasoningText {
+  margin: 0;
   white-space: pre-wrap;
 }
 

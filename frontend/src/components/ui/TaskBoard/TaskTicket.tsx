@@ -34,6 +34,7 @@ export interface TaskTicketProps {
     tasks?: string[];
     [key: string]: any;
   };
+  reasoning?: string | null;
   highlightSearch?: string;
   isActiveMatch?: boolean;
 }
@@ -87,6 +88,7 @@ export default function TaskTicket({
   isEscalated = false,
   assigneeName,
   entities,
+  reasoning,
   highlightSearch = '',
   isActiveMatch = false
 }: TaskTicketProps) {
@@ -98,18 +100,18 @@ export default function TaskTicket({
   let deptUpper = department ? department.toUpperCase() : '';
 
   if (department) {
-    if (deptUpper.includes('HK') || deptUpper.includes('하우스키핑')) {
+    if (deptUpper.includes('HK') || deptUpper.includes('HOUSEKEEPING') || deptUpper.includes('하우스키핑')) {
       deptKey = 'hk';
-    } else if (deptUpper.includes('FACILITY') || deptUpper.includes('시설')) {
+    } else if (deptUpper.includes('FACILITY') || deptUpper.includes('MAINTENANCE') || deptUpper.includes('시설')) {
       deptKey = 'facility';
-    } else if (deptUpper.includes('FB') || deptUpper.includes('식음료')) {
+    } else if (deptUpper.includes('FB') || deptUpper.includes('FNB') || deptUpper.includes('FOOD') || deptUpper.includes('식음료')) {
       deptKey = 'fb';
     } else if (deptUpper.includes('CONCIERGE') || deptUpper.includes('컨시어지')) {
       deptKey = 'concierge';
     }
   }
 
-  if (deptUpper && (deptUpper.includes('EMERGENCY') || deptUpper.includes('긴급대응팀'))) {
+  if (deptUpper && (deptUpper.includes('EMERGENCY') || deptUpper.includes('긴급대응팀') || deptUpper.includes('긴급'))) {
     deptKey = 'emergency';
   }
 
@@ -449,6 +451,42 @@ export default function TaskTicket({
     return filteredLines.length > 0 ? filteredLines.join('\n') : '';
   }, [displayTitle, displayDescription]);
 
+  // A request that carries a single task writes the same phrase into the title
+  // and into the body, so cleanedDescription strips the body and the card is
+  // left as a bare heading with nothing under it. The agent already writes a
+  // one-line brief for staff in `reasoning` ("Water spill cleanup requested
+  // near the window"), which holds the detail the title has no room for. Use
+  // its first bullet to fill that gap, and only that gap: a card that already
+  // has a body keeps the body it has.
+  const reasoningLine = React.useMemo(() => {
+    if (!reasoning) return '';
+    const first = String(reasoning)
+      .replace(/\\n/g, '\n')
+      .split(/\n|•/)
+      .map(l => l.trim())
+      .filter(Boolean)[0];
+    if (!first) return '';
+    return first
+      .replace(/^[•·*\-]\s*/, '')
+      .replace(/^(?:What the guest requested|Guest request|Operational context|Special considerations|Handover reason|Guest context)\s*:\s*/i, '')
+      .trim();
+  }, [reasoning]);
+
+  // The prompts write reasoning in English, so an English viewer reads it as
+  // authored. Round-tripping it through the translation API only loses wording.
+  const { translatedText: translatedReasoning } = useTranslationApi(
+    language !== 'en' && reasoningLine ? reasoningLine : undefined,
+    language
+  );
+  const reasoningSubtitle = (language !== 'en' && translatedReasoning) ? translatedReasoning : reasoningLine;
+
+  const bodyText = React.useMemo(() => {
+    if (cleanedDescription) return cleanedDescription;
+    if (!reasoningSubtitle) return '';
+    const norm = (s: string) => s.replace(/[×xX]/g, 'x').replace(/\s+/g, '').toLowerCase().trim();
+    return norm(reasoningSubtitle) === norm(String(displayTitle || '')) ? '' : reasoningSubtitle;
+  }, [cleanedDescription, reasoningSubtitle, displayTitle]);
+
   return (
     <div 
       id={ticketId ? `ticket-${ticketId}` : undefined}
@@ -526,9 +564,9 @@ export default function TaskTicket({
             highlightSearch ? renderHighlightedText(displayTitle as string, highlightSearch, isActiveMatch) : displayTitle
           )}
         </h3>
-        {cleanedDescription && (
+        {bodyText && (
           <p className={styles.description}>
-            {highlightSearch ? renderHighlightedText(cleanedDescription, highlightSearch, isActiveMatch) : cleanedDescription}
+            {highlightSearch ? renderHighlightedText(bodyText, highlightSearch, isActiveMatch) : bodyText}
           </p>
         )}
       </div>
@@ -537,7 +575,7 @@ export default function TaskTicket({
         <div className={styles.footer}>
           <div className={styles.footerLeft}>
             {transferReason && (
-              <span className={styles.assigneeText}>
+              <span className={styles.transferReasonText}>
                 {transferReason}
               </span>
             )}

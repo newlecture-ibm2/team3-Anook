@@ -411,6 +411,7 @@ function DashboardContent() {
                             priority={mapPriority(task.priority)}
                             title={task.summary}
                             description={task.rawText || ''}
+                            reasoning={task.reasoning}
                             status={col.status as 'TODO' | 'IN_PROGRESS' | 'DONE'}
                             createdAt={task.createdAt}
                             updatedAt={task.updatedAt}

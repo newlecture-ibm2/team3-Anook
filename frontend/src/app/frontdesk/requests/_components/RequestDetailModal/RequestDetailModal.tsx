@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { History } from 'lucide-react';
+import { History, MoreVertical, XCircle } from 'lucide-react';
 import styles from './RequestDetailModal.module.css';
 import ModalOverlay from '@/components/ui/Modal/ModalOverlay';
 import ModalCard from '@/components/ui/Modal/ModalCard';
@@ -322,6 +322,7 @@ export default function RequestDetailModal({
 
   const [isChatHistoryOpen, setIsChatHistoryOpen] = useState(false);
   const [showManualAssign, setShowManualAssign] = useState(false);
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [departments, setDepartments] = useState<Department[]>([]);
   const { showToast } = useUiStore();
   const { t, language } = useTranslation();
@@ -417,7 +418,14 @@ export default function RequestDetailModal({
     if (changed) {
       onUpdate();
       setShowManualAssign(false);
-      onClose();
+      /* An escalated request is still waiting on a decision, so editing it is not
+         the end of the task. Stay on the detail view, reload it so the corrected
+         title is visible, and let the approve and reject buttons do their job. */
+      if (activeDetail.status === 'ESCALATED') {
+        fetchDetail(activeDetail.id);
+      } else {
+        onClose();
+      }
     }
   };
 
@@ -547,8 +555,34 @@ export default function RequestDetailModal({
     modalTitle = cleanSummary ? `${language === 'en' ? 'Transfer request' : '이관 요청'} · ${cleanSummary}` : (language === 'en' ? 'Transfer request' : '이관 요청');
   }
 
-  const rawTextParts = activeDetail.rawText ? activeDetail.rawText.split('\n|||TRANSFER_REASON|||') : [];
-  const transferReasonText = rawTextParts.length > 1 ? rawTextParts.slice(1).join('\n').trim() : null;
+  /* A transfer stores two things: the task's own description, tagged with the
+     department it came from, and the reason the sender typed. Only the second
+     one is a transfer reason. The first is a copy of the request itself, which
+     the Guest request section above already shows, so joining both under this
+     label printed the same line twice. Keep the department tag and the reason. */
+  const transferReasonText = (() => {
+    const raw = activeDetail.rawText;
+    if (!raw) return null;
+    const parts = raw.split('|||TRANSFER_REASON|||').slice(1);
+    if (parts.length === 0) return null;
+    let dept = '';
+    let reason = '';
+    let fallback = '';
+    for (const part of parts) {
+      const text = part.trim();
+      if (!text) continue;
+      const tagged = text.match(/^(\[[A-Z0-9_]+\])\s*([\s\S]*)$/);
+      if (tagged) {
+        dept = tagged[1];
+        fallback = tagged[2].trim();
+      } else {
+        reason = text;
+      }
+    }
+    const body = reason || fallback;
+    if (!body) return null;
+    return dept ? `${dept} ${body}` : body;
+  })();
 
   return (
     <>
@@ -566,6 +600,35 @@ export default function RequestDetailModal({
               {activeDetail.cancelRequested ? (language === 'en' ? 'Cancel Request' : '취소 요청') : modalTitle}
             </h2>
             <StatusBadge variant={statusInfo.variant}>{statusInfo.text}</StatusBadge>
+
+            {/* Rejecting a transfer sends the request back to the department that
+                raised it, so it sits behind the overflow menu rather than next to
+                the button someone reaches for by default. */}
+            {activeDetail.status === 'ESCALATED' && (
+              <div className={styles.moreMenuWrapper}>
+                <button
+                  type="button"
+                  className={styles.moreButton}
+                  onClick={(e) => { e.stopPropagation(); setIsMoreMenuOpen(!isMoreMenuOpen); }}
+                  aria-label={language === 'en' ? 'More options' : '더보기'}
+                >
+                  <MoreVertical size={18} />
+                </button>
+                {isMoreMenuOpen && (
+                  <div className={styles.menuPopover} onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      className={styles.menuItemDelete}
+                      onClick={() => { setIsMoreMenuOpen(false); setConfirmType('reject'); }}
+                      disabled={saving || loading}
+                    >
+                      <XCircle size={15} />
+                      <span>{t.frontdeskPage.requestDetailModal.buttons.rejectEscalation}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           {activeDetail.cancelRequested && cleanSummary && (
             <div className={styles.cancelSubTitle}>
@@ -688,8 +751,12 @@ export default function RequestDetailModal({
           <div className={styles.footerRight}>
             {activeDetail.status === 'ESCALATED' && (
               <>
-                <Button className={styles.footerButton} variant="secondary" size="medium" onClick={() => setConfirmType('reject')} style={{ color: 'var(--color-error)' }} disabled={saving || loading}>
-                  {t.frontdeskPage.requestDetailModal.buttons.rejectEscalation}
+                {/* A transfer arrives titled for the department that raised it, so the
+                    front desk needs to correct it before it lands on the receiving
+                    board. Opens the same reassignment form used elsewhere, and leaves
+                    the request escalated so approval stays a separate, deliberate step. */}
+                <Button className={styles.footerButton} variant="secondary" size="medium" onClick={() => setShowManualAssign(true)} disabled={saving || loading}>
+                  {language === 'en' ? 'Edit' : '수정'}
                 </Button>
                 <Button className={styles.footerButton} variant="primary" size="medium" onClick={() => setConfirmType('approve')} disabled={saving || loading}>
                   {t.frontdeskPage.requestDetailModal.buttons.approveEscalation}
@@ -796,6 +863,12 @@ export default function RequestDetailModal({
         departments={departments}
         onSave={handleManualSave}
         saving={saving}
+        titleLabel={activeDetail.status === 'ESCALATED'
+          ? (language === 'ko' ? '요청 수정' : 'Edit Request')
+          : undefined}
+        submitLabel={activeDetail.status === 'ESCALATED'
+          ? (language === 'ko' ? '저장' : 'Save')
+          : undefined}
       />
     )}
 

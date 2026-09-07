@@ -146,11 +146,9 @@
   object-fit: contain;
 }
 
+/* Set in the same type as the rest of the modal rather than inside a tinted,
+   rule-marked box: the label above already says what this section is. */
 .transferReasonBox {
-  padding: var(--space-12) var(--space-16);
-  background-color: var(--color-gray-50);
-  border-radius: var(--radius-md);
-  border-left: 3px solid var(--color-primary);
   font: var(--text-body-medium);
   color: var(--color-gray-800);
   line-height: 1.5;
@@ -237,6 +235,73 @@
   gap: var(--space-12);
   width: 100%;
   margin: 0;
+}
+
+/* Overflow menu, matching the staff task modal so the two read as one control. */
+.moreMenuWrapper {
+  position: relative;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+}
+
+.moreButton {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--color-gray-400);
+  transition: color 0.15s ease;
+}
+
+.moreButton:hover {
+  color: var(--color-gray-700);
+}
+
+.menuPopover {
+  position: absolute;
+  top: 28px;
+  right: 0;
+  background: #ffffff;
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  padding: 6px;
+  min-width: 170px;
+  z-index: 100;
+}
+
+.menuItemDelete {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  color: #DC2626;
+  font: var(--text-body-medium);
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.menuItemDelete:hover:not(:disabled) {
+  background-color: #FEF2F2;
+}
+
+.menuItemDelete:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .footerRight {
