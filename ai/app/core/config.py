@@ -8,6 +8,7 @@ class Settings(BaseSettings):
 
     # Gemini Configuration
     GEMINI_API_KEY: str
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
 
     # Database Configuration
     POSTGRES_USER: str = "anook_user"

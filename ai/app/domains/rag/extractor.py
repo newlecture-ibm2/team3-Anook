@@ -1,4 +1,5 @@
 from typing import List, Dict, Any
+from app.core.config import settings
 from app.infrastructure.gemini.client import call_gemini_async
 
 SYSTEM_INSTRUCTION = """당신은 호텔 RAG(Retrieval-Augmented Generation) 시스템에 등록할 지식(Q&A 쌍)을 대화 내역으로부터 자동 추출하고 분류하는 전문 AI 어시스턴트입니다.
@@ -69,7 +70,7 @@ async def extract_rag_candidates(messages: List[Dict[str, str]]) -> Dict[str, An
         result = await call_gemini_async(
             prompt=prompt,
             system_instruction=SYSTEM_INSTRUCTION,
-            model_name="gemini-2.5-flash",
+            model_name=settings.GEMINI_MODEL,
             temperature=0.1
         )
         
